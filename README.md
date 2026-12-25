@@ -1,32 +1,36 @@
-# React + TypeScript + Vite
+# FFXIV Multi-Item Price Search
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Search [Universalis](https://universalis.app) market-board prices for a whole
+list of items at once — paste a gearset, pick a world, data center, or region,
+and get the lowest NQ and HQ price per item with the world each listing is on,
+plus totals.
 
-Currently, two official plugins are available:
+Universalis's own site only searches one item at a time; this app uses its
+public API, which accepts up to 100 item IDs per request.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## How it works
 
-## React Compiler
+Everything runs in the browser — there is no backend.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Item names are resolved to IDs with the
+   [XIVAPI v2](https://v2.xivapi.com) search endpoint
+   (`/api/search?sheets=Item&query=Name~"..."`). An exact case-insensitive
+   match wins; otherwise the best fuzzy match is picked and a dropdown offers
+   the alternatives. Candidates are filtered to marketable items via
+   Universalis `/api/v2/marketable`.
+2. Lowest prices come from one call to
+   `https://universalis.app/api/v2/aggregated/{scope}/{ids}` — roughly one
+   request per search regardless of list size (chunked at 100 IDs).
+3. World IDs are mapped to names via `/api/v2/worlds`, and the scope selector
+   is populated from `/api/v2/data-centers`.
 
-## Expanding the Oxlint configuration
+## Development
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev    # local dev server
+npm run build  # type-check + production build
+npm run lint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The production build in `dist/` is fully static and can be hosted anywhere.
