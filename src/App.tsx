@@ -136,12 +136,17 @@ function App() {
 
   const { scope, name: scopeName } = parseScopeValue(scopeValue);
   const worldNames = new Map(worlds.map((w) => [w.id, w.name]));
-  const displayWorld = (price: LowestPrice): string =>
-    price.worldId !== undefined
-      ? (worldNames.get(price.worldId) ?? `World ${price.worldId}`)
-      : scope === "world"
-        ? scopeName
-        : "";
+  const worldDcNames = new Map(
+    dataCenters.flatMap((dc) => dc.worlds.map((id) => [id, dc.name] as const)),
+  );
+  const displayWorld = (price: LowestPrice): string => {
+    if (price.worldId === undefined) return scope === "world" ? scopeName : "";
+    const world = worldNames.get(price.worldId) ?? `World ${price.worldId}`;
+    // Region-wide results span several logical DCs; name the DC so the
+    // user knows where to travel.
+    const dc = scope === "region" ? worldDcNames.get(price.worldId) : undefined;
+    return dc ? `${world} (${dc})` : world;
+  };
 
   const ambiguousCount = items?.filter((i) => i.status === "ambiguous").length ?? 0;
 
