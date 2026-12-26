@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { ItemPrices, LowestPrice } from "../api/universalis";
 import { marketUrl } from "../api/universalis";
 import type { ItemCandidate } from "../api/xivapi";
@@ -19,6 +20,32 @@ interface Props {
 
 function gil(n: number): string {
   return `${n.toLocaleString("en-US")} gil`;
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  async function copy() {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1200);
+  }
+
+  return (
+    <button
+      type="button"
+      className="copy-button"
+      onClick={() => void copy()}
+      title={`Copy “${text}”`}
+      aria-label={`Copy ${text}`}
+    >
+      {copied ? "✓" : "⧉"}
+    </button>
+  );
 }
 
 function PriceCell({
@@ -75,7 +102,7 @@ export function ResultsTable({ items, prices, loading, displayWorld, onPick }: P
           const itemPrices = prices?.get(item.chosen.id);
           return (
             <tr key={item.input}>
-              <td>
+              <td className="item-cell">
                 {item.candidates.length > 1 ? (
                   <select
                     className="candidate-picker"
@@ -94,6 +121,7 @@ export function ResultsTable({ items, prices, loading, displayWorld, onPick }: P
                     {item.chosen.name}
                   </a>
                 )}
+                <CopyButton text={item.chosen.name} />
               </td>
               <PriceCell price={itemPrices?.nq} loading={loading} displayWorld={displayWorld} />
               <PriceCell price={itemPrices?.hq} loading={loading} displayWorld={displayWorld} />
