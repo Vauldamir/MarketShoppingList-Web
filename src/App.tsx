@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import type { DataCenter, ItemPrices, LowestPrice, World } from "./api/universalis";
 import {
@@ -8,46 +8,64 @@ import {
   fetchWorlds,
 } from "./api/universalis";
 import { resolveItemName } from "./api/xivapi";
-import type { LineItem } from "./components/ResultsTable";
+import type { LineItem } from "./lib/items";
+import { mapPool, parseItemLines } from "./lib/items";
 import { ResultsTable } from "./components/ResultsTable";
 import { parseScopeValue, ScopeSelector } from "./components/ScopeSelector";
 
 const SCOPE_STORAGE_KEY = "ffxiv-price-search-scope";
+const DEFAULT_SCOPE = "region:North-America";
+const LOOKUP_CONCURRENCY = 8;
 
 const PLACEHOLDER = [
-  "Paste item names, one per line, e.g.",
+  "Paste item names, one per line; quantities like “x2” are understood, e.g.",
   "",
   "Archeo Kingdom Codex",
-  "Grade 2 Gemdraught of Intelligence",
+  "Grade 2 Gemdraught of Intelligence x3",
   "Claro Walnut Lumber",
 ].join("\n");
+
+function readStoredScope(): string {
+  // localStorage can throw when site storage is blocked.
+  try {
+    return localStorage.getItem(SCOPE_STORAGE_KEY) ?? DEFAULT_SCOPE;
+  } catch {
+    return DEFAULT_SCOPE;
+  }
+}
 
 function App() {
   const [dataCenters, setDataCenters] = useState<DataCenter[]>([]);
   const [worlds, setWorlds] = useState<World[]>([]);
-  const [scopeValue, setScopeValue] = useState(
-    () => localStorage.getItem(SCOPE_STORAGE_KEY) ?? "region:North-America",
-  );
+  const [scopeValue, setScopeValue] = useState(readStoredScope);
   const [input, setInput] = useState("");
   const [items, setItems] = useState<LineItem[] | null>(null);
   const [prices, setPrices] = useState<Map<number, ItemPrices> | null>(null);
+  const [priceFailures, setPriceFailures] = useState<Set<number>>(new Set());
   const [resolving, setResolving] = useState(false);
   const [fetchingPrices, setFetchingPrices] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const marketableRef = useRef<Promise<Set<number>> | null>(null);
 
-  useEffect(() => {
-    Promise.all([fetchDataCenters(), fetchWorlds()])
-      .then(([dcs, ws]) => {
-        setDataCenters(dcs);
-        setWorlds(ws);
-      })
-      .catch(() => setError("Could not load world list from Universalis."));
+  const loadReferenceData = useCallback(async (): Promise<void> => {
+    const [dcs, ws] = await Promise.all([fetchDataCenters(), fetchWorlds()]);
+    setDataCenters(dcs);
+    setWorlds(ws);
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(SCOPE_STORAGE_KEY, scopeValue);
+    loadReferenceData().catch(() =>
+      setError("Could not load world list from Universalis."),
+    );
+  }, [loadReferenceData]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCOPE_STORAGE_KEY, scopeValue);
+    } catch {
+      // Site storage blocked; the choice just won't persist.
+    }
   }, [scopeValue]);
 
   const chosenIdsKey = (items ?? [])
@@ -64,11 +82,17 @@ function App() {
     setFetchingPrices(true);
     setError(null);
     fetchLowestPrices(name, scope, ids)
-      .then(({ prices: result }) => {
-        if (!cancelled) setPrices(result);
+      .then(({ prices: result, failedItems, errorItems }) => {
+        if (cancelled) return;
+        setPrices(result);
+        setPriceFailures(new Set([...failedItems, ...errorItems]));
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        if (cancelled) return;
+        // Clear instead of keeping the previous scope's prices on screen.
+        setPrices(null);
+        setPriceFailures(new Set());
+        setError(e instanceof Error ? e.message : String(e));
       })
       .finally(() => {
         if (!cancelled) setFetchingPrices(false);
@@ -79,40 +103,68 @@ function App() {
   }, [chosenIdsKey, scopeValue]);
 
   async function handleSearch() {
-    const names = [
-      ...new Set(
-        input
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line !== ""),
-      ),
-    ];
-    if (names.length === 0) return;
+    const lines = parseItemLines(input);
+    if (lines.length === 0) return;
 
     setResolving(true);
     setError(null);
     setItems(null);
     setPrices(null);
+    setPriceFailures(new Set());
+
+    // Recover from a failed initial load of the world list.
+    if (worlds.length === 0 || dataCenters.length === 0) {
+      await loadReferenceData().catch(() => {});
+    }
+
     try {
-      marketableRef.current ??= fetchMarketableIds();
+      if (marketableRef.current === null) {
+        marketableRef.current = fetchMarketableIds().catch((e: unknown) => {
+          // Don't cache the rejection, or every later search replays it.
+          marketableRef.current = null;
+          throw e;
+        });
+      }
       const marketable = await marketableRef.current;
-      const results = await Promise.all(
-        names.map((name) => resolveItemName(name, marketable)),
-      );
+      const results = await mapPool(lines, LOOKUP_CONCURRENCY, async (line) => {
+        try {
+          return { line, result: await resolveItemName(line.name, marketable) };
+        } catch {
+          return { line, result: null };
+        }
+      });
       setItems(
-        results.map((r): LineItem => {
-          switch (r.status) {
+        results.map(({ line, result }): LineItem => {
+          const base = { input: line.name, quantity: line.quantity };
+          if (result === null) {
+            return { ...base, status: "error", candidates: [], chosen: null };
+          }
+          switch (result.status) {
             case "resolved":
-              return { input: r.input, status: r.status, candidates: [r.item], chosen: r.item };
+              return {
+                ...base,
+                status: result.status,
+                candidates: [result.item],
+                chosen: result.item,
+              };
             case "ambiguous":
               return {
-                input: r.input,
-                status: r.status,
-                candidates: r.candidates,
-                chosen: r.candidates[0],
+                ...base,
+                status: result.status,
+                candidates: result.candidates,
+                chosen: result.candidates[0],
+                truncated: result.truncated,
+              };
+            case "unmarketable":
+              return {
+                ...base,
+                status: result.status,
+                candidates: [],
+                chosen: null,
+                resolvedName: result.name,
               };
             case "notFound":
-              return { input: r.input, status: r.status, candidates: [], chosen: null };
+              return { ...base, status: result.status, candidates: [], chosen: null };
           }
         }),
       );
@@ -197,6 +249,7 @@ function App() {
           <ResultsTable
             items={items}
             prices={prices}
+            priceFailures={priceFailures}
             loading={fetchingPrices}
             displayWorld={displayWorld}
             onPick={handlePick}

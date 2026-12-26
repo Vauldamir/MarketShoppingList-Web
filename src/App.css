@@ -164,6 +164,20 @@ button:disabled {
   filter: none;
 }
 
+.qty {
+  margin-left: 0.5rem;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.coverage {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.78rem;
+}
+
 footer {
   margin-top: 2.5rem;
   color: var(--text-muted);

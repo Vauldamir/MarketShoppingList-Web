@@ -79,23 +79,42 @@ function pickScope(
   return { price: point.price, worldId: point.worldId };
 }
 
+export interface PriceFetchResult {
+  prices: Map<number, ItemPrices>;
+  /** Ids Universalis itself rejected. */
+  failedItems: number[];
+  /** Ids whose request failed (network or server error); retryable. */
+  errorItems: number[];
+}
+
 /**
  * Fetch the lowest current NQ/HQ listing per item within the given scope.
  * `scopeName` is a world, data center, or region name as Universalis spells it
- * (e.g. "Gilgamesh", "Aether", "North-America").
+ * (e.g. "Gilgamesh", "Aether", "North-America"). A failed chunk does not
+ * discard the others: its ids are reported in `errorItems`. Throws only when
+ * every chunk failed.
  */
 export async function fetchLowestPrices(
   scopeName: string,
   scope: Scope,
   itemIds: number[],
-): Promise<{ prices: Map<number, ItemPrices>; failedItems: number[] }> {
+): Promise<PriceFetchResult> {
   const prices = new Map<number, ItemPrices>();
   const failedItems: number[] = [];
+  const errorItems: number[] = [];
+  let lastError: unknown = null;
 
   for (let i = 0; i < itemIds.length; i += MAX_IDS_PER_REQUEST) {
     const chunk = itemIds.slice(i, i + MAX_IDS_PER_REQUEST);
     const url = `${BASE}/aggregated/${encodeURIComponent(scopeName)}/${chunk.join(",")}`;
-    const data = await getJson<AggregatedResponse>(url);
+    let data: AggregatedResponse;
+    try {
+      data = await getJson<AggregatedResponse>(url);
+    } catch (e: unknown) {
+      errorItems.push(...chunk);
+      lastError = e;
+      continue;
+    }
     for (const result of data.results) {
       prices.set(result.itemId, {
         itemId: result.itemId,
@@ -106,7 +125,10 @@ export async function fetchLowestPrices(
     failedItems.push(...(data.failedItems ?? []));
   }
 
-  return { prices, failedItems };
+  if (errorItems.length === itemIds.length && lastError !== null) {
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  }
+  return { prices, failedItems, errorItems };
 }
 
 export function marketUrl(itemId: number): string {
