@@ -151,23 +151,35 @@ export function ResultsTable({
             <tr key={item.input}>
               <td className="item-cell">
                 {item.candidates.length > 1 ? (
-                  <select
-                    className="candidate-picker"
-                    value={item.chosen.id}
-                    onChange={(e) => onPick(item.input, Number(e.target.value))}
-                    aria-label={`Match for ${item.input}`}
-                  >
-                    {item.candidates.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                    {item.truncated && (
-                      <option disabled value="">
-                        …more matches exist; type a fuller name
-                      </option>
-                    )}
-                  </select>
+                  <>
+                    <select
+                      className="candidate-picker"
+                      value={item.chosen.id}
+                      onChange={(e) => onPick(item.input, Number(e.target.value))}
+                      aria-label={`Match for ${item.input}`}
+                    >
+                      {item.candidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                      {item.truncated && (
+                        <option disabled value="">
+                          …more matches exist; type a fuller name
+                        </option>
+                      )}
+                    </select>
+                    <a
+                      className="market-link"
+                      href={marketUrl(item.chosen.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`View “${item.chosen.name}” on Universalis`}
+                      aria-label={`View ${item.chosen.name} on Universalis`}
+                    >
+                      ↗
+                    </a>
+                  </>
                 ) : (
                   <a href={marketUrl(item.chosen.id)} target="_blank" rel="noreferrer">
                     {item.chosen.name}
