@@ -1,4 +1,10 @@
-# FFXIV Multi-Item Price Search
+# Market Shopping List: FFXIV Multi-Item Price Search
+
+**Live site:** <https://vauldamir.github.io/MarketShoppingList-Web/>
+
+Web companion to the
+[MarketShoppingList](https://github.com/Vauldamir/MarketShoppingList) Dalamud
+plugin.
 
 Search [Universalis](https://universalis.app) market-board prices for a whole
 list of items at once — paste a gearset, pick a world, data center, or region,
@@ -33,4 +39,7 @@ npm run build  # type-check + production build
 npm run lint
 ```
 
-The production build in `dist/` is fully static and can be hosted anywhere.
+Merging to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
+
+The production build in `dist/` is fully static. To host it somewhere other
+than `/MarketShoppingList-Web/`, change `base` in `vite.config.ts`.
