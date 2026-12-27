@@ -144,6 +144,11 @@ button:disabled {
   padding: 0.3rem 0.5rem;
 }
 
+.market-link {
+  margin-left: 0.5rem;
+  text-decoration: none;
+}
+
 .item-cell {
   white-space: nowrap;
 }
