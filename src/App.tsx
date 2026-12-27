@@ -205,7 +205,7 @@ function App() {
   return (
     <main className="app">
       <header>
-        <h1>FFXIV Multi-Item Price Search</h1>
+        <h1>Market Shopping List</h1>
         <p className="subtitle">
           Lowest market-board prices for a whole list of items at once, via{" "}
           <a href="https://universalis.app" target="_blank" rel="noreferrer">
